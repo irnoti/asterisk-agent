@@ -19,6 +19,7 @@ import (
 
 	"github.com/irnoti/asterisk-agent/internal/api"
 	"github.com/irnoti/asterisk-agent/internal/ari"
+	"github.com/irnoti/asterisk-agent/internal/health"
 	"github.com/irnoti/asterisk-agent/internal/proxy"
 	"github.com/irnoti/asterisk-agent/internal/sounds"
 	"github.com/irnoti/asterisk-agent/internal/version"
@@ -29,6 +30,8 @@ const (
 	eventQueueSize = 5000
 	eventBatch     = 50
 	heartbeatEvery = 30 * time.Second
+	healthEvery    = time.Minute
+	healthTimeout  = 50 * time.Second
 )
 
 // ARI is what the daemon needs from the local Asterisk (the real client, or a fake in tests).
@@ -65,6 +68,8 @@ type Agent struct {
 	Sounds SoundsAPI
 	// SoundDir is Asterisk's sounds directory; empty turns prompt syncing off.
 	SoundDir string
+	// Health looks at the server once a minute for the heartbeat; nil sends none.
+	Health func(ctx context.Context) health.Report
 	// Retry is the wait between failed attempts; tests shorten it.
 	Retry func(attempt int) time.Duration
 
@@ -72,6 +77,7 @@ type Agent struct {
 	ariUp   atomic.Bool
 	version atomic.Value // config version last applied
 	sounds  atomic.Value // sound list version last applied completely
+	health  atomic.Pointer[health.Report]
 	events  chan json.RawMessage
 	dropped atomic.Int64
 }
@@ -115,6 +121,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	run(func() { a.sendEvents(ctx) })
 	run(func() { a.heartbeats(ctx) })
 	run(func() { a.pollLoop(ctx) })
+	if a.Health != nil {
+		run(func() { a.watchHealth(ctx) })
+	}
 	wg.Wait()
 	return ctx.Err()
 }
@@ -212,8 +221,30 @@ func (a *Agent) heartbeats(ctx context.Context) {
 	}
 }
 
+// watchHealth runs apart from the heartbeat: a hung Asterisk console must not make the agent look offline.
+func (a *Agent) watchHealth(ctx context.Context) {
+	tick := time.NewTicker(healthEvery)
+	defer tick.Stop()
+	for {
+		cctx, cancel := context.WithTimeout(ctx, healthTimeout)
+		rep := a.Health(cctx)
+		// a look cut short by its own deadline is incomplete; no report is better than one that says "nothing is registered"
+		if cctx.Err() == nil {
+			a.health.Store(&rep)
+		} else {
+			a.health.Store(nil)
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
 func (a *Agent) beat(ctx context.Context) {
-	resp, err := a.API.Heartbeat(ctx, api.Heartbeat{Channels: a.ARI.ChannelCount(ctx), AriUp: a.ariUp.Load(), Uptime: int(time.Since(a.started).Seconds()), SoundsVersion: a.sounds.Load().(string)})
+	resp, err := a.API.Heartbeat(ctx, api.Heartbeat{Channels: a.ARI.ChannelCount(ctx), AriUp: a.ariUp.Load(), Uptime: int(time.Since(a.started).Seconds()), SoundsVersion: a.sounds.Load().(string), Health: a.health.Load()})
 	if err != nil {
 		a.Log.Warn("heartbeat failed", "err", err)
 		return

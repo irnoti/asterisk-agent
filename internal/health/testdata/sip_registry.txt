@@ -1,0 +1,6 @@
+Host                                    dnsmgr Username       Refresh State                Reg.Time                 
+127.0.0.1:5999                          N      3191011235          60 Request Sent                                  
+127.0.0.1:5999                          N      2191018506          60 Request Sent                                  
+127.0.0.1:5080                          N      1001                44 Registered           Thu, 24 Dec 2026 07:55:32
+127.0.0.1:5080                          N      1001                60 Auth. Sent                                    
+4 SIP registrations.

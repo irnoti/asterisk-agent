@@ -15,6 +15,7 @@ import (
 	"github.com/irnoti/asterisk-agent/internal/api"
 	"github.com/irnoti/asterisk-agent/internal/ari"
 	"github.com/irnoti/asterisk-agent/internal/config"
+	"github.com/irnoti/asterisk-agent/internal/health"
 	"github.com/irnoti/asterisk-agent/internal/installer"
 	"github.com/irnoti/asterisk-agent/internal/tunnel"
 	"github.com/irnoti/asterisk-agent/internal/version"
@@ -158,6 +159,7 @@ func cmdRun(ctx context.Context, log *slog.Logger, args []string) error {
 	a := &tunnel.Agent{
 		API: client, ARI: ari.New(c.ARIURL, c.ARIUser, c.ARIPassword), App: c.App, Log: log,
 		Sync: in.Sync, Sounds: client, SoundDir: c.SoundsDir,
+		Health: health.New(installer.ExecRunner{}).Collect,
 	}
 	log.Info("irnoti-asterisk started", "version", version.Version)
 	return a.Run(ctx)
@@ -178,12 +180,28 @@ func cmdStatus(ctx context.Context, args []string) error {
 	} else {
 		fmt.Printf("asterisk   %s (ARI ok at %s)\n", ver, c.ARIURL)
 	}
+	printHealth(health.New(installer.ExecRunner{}).Collect(ctx))
 	if _, err := api.New(c.APIURL, c.Token).Heartbeat(ctx, api.Heartbeat{AriUp: ariErr == nil}); err != nil {
 		fmt.Printf("platform   unreachable: %v\n", err)
 		return err
 	}
 	fmt.Println("platform   ok")
 	return nil
+}
+
+func printHealth(h health.Report) {
+	for _, r := range h.Registrations {
+		fmt.Printf("line       %s @ %s: %s\n", r.Name, r.Host, r.State)
+	}
+	for _, t := range h.Trunks {
+		fmt.Printf("trunk      %s (%s): %s\n", t.Name, t.Host, t.State)
+	}
+	for _, p := range h.Probes {
+		fmt.Printf("sip probe  %s: %s\n", p.Host, p.Result)
+	}
+	if m := h.Machine; m != nil {
+		fmt.Printf("server     load %.2f on %d CPUs, memory %d%%, disk %d%%\n", m.Load1, m.CPUs, m.MemPct, m.DiskPct)
+	}
 }
 
 func cmdRollback(ctx context.Context, log *slog.Logger, args []string) error {

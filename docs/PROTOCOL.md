@@ -19,7 +19,7 @@ Each request also sends `User-Agent: irnoti-asterisk/<version>`.
 | `POST /poll` | `{}` | `{requests: [{id, method, path, body?}]}`; empty after at most `pollWaitSec` (25) seconds |
 | `POST /respond` | `{id, status, body, encoding, error?}` | `204` |
 | `POST /events` | `{events: [<ARI event>, …]}`, at most 100 | `204` |
-| `POST /heartbeat` | `{channels, ariUp, uptimeSec, soundsVersion}` every 30 s | `{configVersion, soundsVersion}` |
+| `POST /heartbeat` | `{channels, ariUp, uptimeSec, soundsVersion, health?}` every 30 s | `{configVersion, soundsVersion}` |
 | `GET /sounds` | – | `{version, files: [{id, name, ext, sha256, size}]}` |
 | `GET /sounds/{id}/file` | – | the raw prompt bytes |
 
@@ -31,6 +31,21 @@ Details:
 - Requests that were not answered by the agent within the platform's timeout (20 s, 70 s for downloads) fail on the platform side as a transient error, so the platform can try another server.
 - `events` carries the raw ARI event objects. The agent batches up to 50 events or 20 ms, whichever comes first. If delivery fails it retries up to 8 times with backoff before dropping the batch.
 - `heartbeat` reports the number of active channels and whether the agent's ARI event stream is connected. If the returned `configVersion` differs from the one last applied, the agent fetches `GET /config`.
+
+## Health report
+
+Once a minute the agent looks at the server and attaches the latest result to the heartbeat as `health`. It only reads (`asterisk -rx "… show …"`, `/proc`, disk usage) and it only reports facts; the platform decides what is a problem and who is alerted (see `internal/health`).
+
+| Field | Meaning |
+|---|---|
+| `cli` | `false` when there is no `asterisk` command on this machine; the fields below are then unknown |
+| `asterisk`, `uptimeSec` | whether Asterisk answers on its console |
+| `registrations[]` | outbound registrations: `{driver: sip\|pjsip, name, host, state, lastOkAt?}`; `state` is Asterisk's own word in lower case |
+| `trunks[]` | peers with a fixed address that Asterisk qualifies: `{driver, name, host, state: ok\|lagged\|unreachable\|unknown, rttMs?}`. Phones (dynamic peers) are left out |
+| `probes[]` | for each operator with a failing UDP registration (at most 5), a SIP `OPTIONS` sent from a new local port: `{host, ip?, result: reply\|no_reply\|dns_failed\|send_failed}` |
+| `machine` | `{load1, cpus, memPct, diskPct}`; `diskPct` is the fullest of `/`, `/var`, `/var/log`, `/var/spool/asterisk` |
+
+`health` is absent until the first look is complete, and when a look takes longer than 50 seconds. No passwords or call data are included; `name` can be a line number. `irnoti-asterisk status` prints the same report.
 
 ## What can pass through the tunnel (ARI allow-list)
 
