@@ -1,0 +1,8 @@
+
+  Contact:  <Aor/ContactUri..............................> <Hash....> <Status> <RTT(ms)..>
+==========================================================================================
+
+  Contact:  1001/sip:1001@127.0.0.1:5070                   a97f39d9e3 NonQual         nan
+  Contact:  trunk/sip:127.0.0.1:5999                       5b4bebb4d4 Unavail         nan
+
+Objects found: 2

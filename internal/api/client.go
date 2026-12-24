@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/irnoti/asterisk-agent/internal/health"
 	"github.com/irnoti/asterisk-agent/internal/sounds"
 	"github.com/irnoti/asterisk-agent/internal/version"
 )
@@ -83,6 +84,8 @@ type Heartbeat struct {
 	Uptime   int  `json:"uptimeSec"`
 	// SoundsVersion is the prompt list last applied here, so the panel can show whether the PBX is up to date.
 	SoundsVersion string `json:"soundsVersion,omitempty"`
+	// Health is the latest look at the server; absent until the first one is ready.
+	Health *health.Report `json:"health,omitempty"`
 }
 
 type HeartbeatResp struct {

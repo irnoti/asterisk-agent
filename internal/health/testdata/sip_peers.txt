@@ -1,0 +1,5 @@
+Name/username             Host                                    Dyn Forcerport Comedia    ACL Port     Status      Description                      
+201                       (Unspecified)                            D  Auto (No)  No             0        UNKNOWN                                      
+asiatech-6838             127.0.0.1                                   Auto (No)  No             5999     UNREACHABLE                                  
+good-trunk                127.0.0.1                                   Auto (No)  No             5080     OK (1001 ms)                                  
+3 sip peers [Monitored: 1 online, 2 offline Unmonitored: 0 online, 0 offline]
